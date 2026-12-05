@@ -172,8 +172,13 @@ that your own Tailscale user owns, not a tagged device.
 
 ### Always-on hub on Fly.io
 
-`deploy/fly/` runs rex-web as a hub on [Fly.io](https://fly.io), with Tailscale and no public port, for a few
-dollars a month. It stays up when your own machines sleep. See [deploy/fly/README.md](deploy/fly/README.md).
+`deploy/fly/` runs rex-web as a hub on [Fly.io](https://fly.io) for a few dollars a month. It stays up when your
+own machines sleep. See [deploy/fly/README.md](deploy/fly/README.md).
+
+The hub is **reachable only from your own tailnet**. The Fly machine has no public IP address and no public
+service: Tailscale runs inside it, and `tailscale serve` publishes the page only on your tailnet, at
+`https://<device name>.<tailnet>.ts.net`. Nobody on the internet can open the page or see that it exists. The hub
+then reaches your Rex servers over the same tailnet.
 
 ## Configuration
 
@@ -202,6 +207,13 @@ The settings in the page (theme, glass, font, cursor, notifications, key bar and
 rex-web can type into every terminal on every Rex server in its list. **Treat access to rex-web like SSH access to
 all those machines.** The safety of a setup depends on all the layers below. rex-web does not make an unsafe
 network safe.
+
+**The same path as the Rex apps, plus a passkey.** The official Rex apps (for example the iPad app) reach a Rex
+server over Tailscale, and the Rex server checks that the device belongs to you. rex-web uses the same path: the
+bridge connects to each Rex server over your tailnet as your own device, so the Rex server makes the same check.
+In front of the bridge, rex-web adds its own layers: the login check, and a **passkey** for each browser session.
+So a device of yours that someone else uses (stolen, or left unlocked) still cannot open your shells without your
+fingerprint, face or PIN.
 
 A request from a browser must pass these layers, in this order:
 
@@ -241,11 +253,40 @@ See [docs/security.md](docs/security.md) for the layers and a Tailscale policy e
 
 ## How it works
 
+```mermaid
+flowchart LR
+    subgraph devices["Your devices"]
+        browser["Browser<br/>laptop, phone or tablet"]
+        app["Rex app<br/>iPad or Mac"]
+    end
+
+    subgraph tailnet["Your tailnet: WireGuard, nothing on the internet"]
+        subgraph bridge["Bridge machine: one of your machines, or the Fly.io hub"]
+            serve["tailscale serve<br/>HTTPS, adds your Tailscale login"]
+            rexweb["rex-web bridge on 127.0.0.1<br/>1. host name check<br/>2. login check<br/>3. passkey session<br/>4. origin check and method list"]
+            localrex["Rex server<br/>on the same machine"]
+        end
+        rexa["Rex server<br/>workstation"]
+        rexb["Rex server<br/>build machine"]
+        agent["Agent machine<br/>tag:agent"]
+    end
+
+    browser -- "HTTPS" --> serve
+    serve --> rexweb
+    rexweb -- "Unix socket" --> localrex
+    rexweb -- "control API and streams,<br/>as your Tailscale identity" --> rexa
+    rexweb --> rexb
+    app -. "the same Tailscale path<br/>and identity check" .-> rexa
+    agent -. "refused: a tagged device<br/>is not your user" .-x rexa
 ```
-browser (xterm.js) --HTTPS, tailnet--> tailscale serve --> rex-web bridge (127.0.0.1:8765)
-                                                            |-- unix socket --> local Rex server
-                                                            `-- HTTPS, tailnet --> other Rex servers
-```
+
+- A **browser** reaches the bridge only through your tailnet. `tailscale serve` adds your Tailscale login, and the
+  bridge checks the host name, the login, the passkey session, the origin and the Rex method of each request.
+- The **bridge** connects to each Rex server: over a Unix socket on its own machine, and over the tailnet to your
+  other machines. The Rex servers accept it because it is your device. This is the same check that the **Rex
+  apps** pass.
+- A machine with a **Tailscale tag** (for example a machine where AI agents run) is not your user, so the Rex
+  servers refuse it.
 
 The bridge (`rexweb/server.py`, Python and aiohttp) keeps one control connection to each Rex server. The browser
 talks only to the bridge, over one WebSocket. The page is plain JavaScript, with no build step.
