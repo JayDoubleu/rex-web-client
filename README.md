@@ -286,7 +286,7 @@ against the npm registry checksums in `SHA256SUMS`.
 | `tools/demo/setup.sh` | Starts the masked demo: two Rex servers (`studio`, `build-box`) on Unix sockets with a fake home folder, made-up projects, and mock programs that report their status. It starts a bridge on 127.0.0.1:8790. `setup.sh stop` stops it. |
 | `tools/demo/capture.py` | Takes the screenshots and `tour.gif` of the demo with Playwright and Chromium. Run: `uv run --with playwright --with pillow python tools/demo/capture.py`. |
 
-CI runs `tools/test_auth.py`, a Python lint (ruff), a syntax check of `app.js`, and a check of the vendored files against `SHA256SUMS`.
+CI runs `tools/test_auth.py`, a Python lint (ruff 0.15.7, with the rules in `pyproject.toml`), a syntax check of `app.js`, and a check of the vendored files against `SHA256SUMS`.
 
 ## Limits
 
