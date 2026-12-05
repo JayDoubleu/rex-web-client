@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# Graphics in a Rex terminal (rex-web shows sixel and iTerm2 images).
+#   rex-graphics-demo plot          a chart of sin and cos (gnuplot, sixel)
+#   rex-graphics-demo cpu           a live chart of the CPU use of this machine; Ctrl+C stops it
+#   rex-graphics-demo image FILE    an image (chafa, sixel)
+# Needs gnuplot (with the sixelgd terminal) and chafa.
+set -euo pipefail
+
+size() {  # the pane size in pixels, from the cell size that most terminals report; else a default
+  local w=${COLUMNS:-$(tput cols)} h=${LINES:-$(tput lines)}
+  echo "$((w * 8 > 1200 ? 1200 : w * 8)),$(( (h - 3) * 16 > 500 ? 500 : (h - 3) * 16 ))"
+}
+
+plot() {
+  gnuplot <<GP
+set terminal sixelgd size $(size) truecolor background rgb "#101318"
+set border lc rgb "#8b95a5"; set key tc rgb "#e3e7ee"; set tics tc rgb "#8b95a5"
+set grid lc rgb "#262c35"; set samples 400
+set title "sin(x) and cos(x), drawn by gnuplot as sixel" tc rgb "#e3e7ee"
+plot [-2*pi:2*pi] sin(x) lw 3 lc rgb "#7c9bff" title "sin", cos(x) lw 3 lc rgb "#4ccf86" title "cos"
+GP
+}
+
+cpu() {
+  local data; data=$(mktemp); trap 'rm -f "$data"; tput cnorm' EXIT; tput civis
+  read -r _ a b c d e f g _ < /proc/stat; local busy0=$((a + b + c + f + g)) total0=$((a + b + c + d + e + f + g)) n=0
+  while true; do
+    sleep 2
+    read -r _ a b c d e f g _ < /proc/stat
+    local busy=$((a + b + c + f + g)) total=$((a + b + c + d + e + f + g))
+    echo "$n $(( 100 * (busy - busy0) / (total - total0 > 0 ? total - total0 : 1) ))" >> "$data"
+    busy0=$busy total0=$total n=$((n + 2))
+    tail -n 60 "$data" > "$data.t" && mv "$data.t" "$data"
+    printf '\033[H'
+    gnuplot <<GP
+set terminal sixelgd size $(size) truecolor background rgb "#101318"
+set border lc rgb "#8b95a5"; set tics tc rgb "#8b95a5"; set grid lc rgb "#262c35"; unset key
+set yrange [0:100]; set ylabel "%" tc rgb "#8b95a5"; set xlabel "seconds" tc rgb "#8b95a5"
+set title "CPU use of $(hostname), $(nproc) cores (Ctrl+C to stop)" tc rgb "#e3e7ee"
+plot "$data" using 1:2 with filledcurves x1 lc rgb "#3157d5" fs transparent solid 0.4, "$data" using 1:2 with lines lw 2 lc rgb "#7c9bff"
+GP
+  done
+}
+
+case "${1:-}" in
+  plot) plot ;;
+  cpu) clear; cpu ;;
+  image) chafa -f sixels --size "${COLUMNS:-$(tput cols)}x$(( ${LINES:-$(tput lines)} - 2 ))" "${2:?give an image file}" ;;
+  *) sed -n '2,6p' "$0"; exit 1 ;;
+esac

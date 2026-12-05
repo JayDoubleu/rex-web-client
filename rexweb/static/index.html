@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>rex-web</title>
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/static/vendor/xterm.css">
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<div class="main">
+  <aside id="side" class="side" aria-label="Servers and sessions">
+    <div class="side-top">
+      <button id="btn-switch" class="field" title="Go to a window (Ctrl+Shift+K)" aria-label="Go to a window"><span data-icon="search"></span><span>Go to</span><kbd>Ctrl⇧K</kbd></button>
+      <button id="side-close" class="icon" title="Hide the sidebar" aria-label="Hide the sidebar" data-icon="sidebar"></button>
+    </div>
+    <div id="tree" class="tree"></div>
+    <div id="fwds" class="fwds" aria-label="Open forwards"></div>
+    <footer class="side-foot">
+      <button id="btn-settings" class="icon" title="Settings (Ctrl+Shift+Space, then S)" aria-label="Settings" data-icon="sliders"></button>
+      <button id="btn-servers" class="icon" title="Servers" aria-label="Servers" data-icon="server"></button>
+      <button id="btn-help" class="icon" title="Keyboard shortcuts (Ctrl+Shift+Space, then ?)" aria-label="Keyboard shortcuts" data-icon="help"></button>
+      <span class="spacer"></span>
+      <span id="conn" class="conn warn" role="status">connecting</span>
+      <button id="btn-lock" class="icon" hidden title="Lock: end this session" aria-label="Lock" data-icon="lock"></button>
+    </footer>
+  </aside>
+  <section class="work">
+    <div class="topbar">
+      <button id="toggle-side" class="icon" title="Show or hide the sidebar" aria-label="Sidebar" data-icon="sidebar"></button>
+      <nav id="tabs" class="tabs" aria-label="Open terminals"></nav>
+      <div id="termbar" class="termbar" hidden>
+        <span id="term-title" class="term-title"></span>
+        <span id="term-size" class="muted"></span>
+        <span id="minimised" class="minimised"></span>
+        <span id="term-clients" class="muted clients"></span>
+        <span id="term-owner" class="owner"></span>
+        <span class="tools">
+          <button id="btn-take" class="icon" title="Take control: make rex-web the owner of every pane and fit them to this window" aria-label="Take control" data-icon="fit"></button>
+          <button id="btn-resync" class="icon" title="Resync: read the screens again" aria-label="Resync" data-icon="refresh"></button>
+          <button id="btn-float" class="icon" title="New floating pane in this window" aria-label="New floating pane" data-icon="float"></button>
+          <button id="btn-split-r" class="icon" title="Split the selected pane to the right" aria-label="Split right" data-icon="split-r"></button>
+          <button id="btn-split-d" class="icon" title="Split the selected pane downwards" aria-label="Split down" data-icon="split-d"></button>
+          <button id="btn-close-block" class="icon danger" title="Close the selected pane and end its program" aria-label="Close pane" data-icon="x"></button>
+        </span>
+      </div>
+      <span id="login" class="login muted"></span>
+      <button id="btn-status" class="icon status-btn" title="Status of all panes (Ctrl+Shift+Space, then O)" aria-label="Status of all panes" aria-haspopup="true" data-icon="eye"><span id="status-dot" class="status-dot" hidden></span></button>
+      <div id="theme-seg" class="seg" role="radiogroup" aria-label="Theme">
+        <button type="button" role="radio" data-theme-set="light" data-icon="sun" title="Light" aria-label="Light"></button>
+        <button type="button" role="radio" data-theme-set="system" data-icon="auto" title="Same as the system" aria-label="Same as the system"></button>
+        <button type="button" role="radio" data-theme-set="dark" data-icon="moon" title="Dark" aria-label="Dark"></button>
+      </div>
+    </div>
+    <div id="panebar" class="panebar" hidden><button id="panebar-prev" aria-label="Previous pane">‹</button><span id="panebar-name"></span><button id="panebar-next" aria-label="Next pane">›</button></div>
+    <div id="terms" class="terms">
+      <div id="empty" class="empty">
+        <div class="empty-mark" data-icon="terminal"></div>
+        <p class="empty-title">No window open</p>
+        <p class="muted">Select a window in the sidebar, or press Ctrl+Shift+K.</p>
+        <p class="muted small">By default the panes fit this window (Take control automatically, in Settings). With that setting off, each pane keeps the size that it has on the server.</p>
+      </div>
+    </div>
+    <div id="keybar" class="keybar" hidden aria-label="Keys for touch screens">
+      <button data-seq="\u001b">Esc</button><button data-seq="\t">Tab</button>
+      <button data-mod="ctrl">Ctrl</button><button data-mod="alt">Alt</button>
+      <button data-seq="\u001b[D" aria-label="Left">←</button><button data-seq="\u001b[A" aria-label="Up">↑</button>
+      <button data-seq="\u001b[B" aria-label="Down">↓</button><button data-seq="\u001b[C" aria-label="Right">→</button>
+      <button data-seq="|">|</button><button data-seq="~">~</button><button data-seq="/">/</button><button data-seq="-">-</button>
+      <button data-seq="\u001b[5~">PgUp</button><button data-seq="\u001b[6~">PgDn</button>
+    </div>
+  </section>
+</div>
+<dialog id="dlg">
+  <form id="dlg-form" method="dialog">
+    <h2 id="dlg-title"></h2>
+    <label id="dlg-label" for="dlg-input"></label>
+    <input id="dlg-input" autocomplete="off" spellcheck="false">
+    <p id="dlg-text" class="muted"></p>
+    <div class="row">
+      <button value="cancel" formnovalidate>Cancel</button>
+      <button id="dlg-ok" value="ok" class="primary">OK</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="palette" class="palette" aria-label="Command palette">
+  <input id="palette-input" placeholder="Type a command" autocomplete="off" spellcheck="false" aria-label="Command">
+  <ul id="palette-list" role="listbox"></ul>
+</dialog>
+<div id="auth" class="auth" hidden>
+  <div class="auth-card">
+    <h1>rex-web</h1>
+    <p class="muted">Sign in with your passkey. You are on the tailnet as yourself; the passkey confirms that it is you at this device.</p>
+    <button id="auth-signin" class="primary big">Sign in with a passkey</button>
+    <details>
+      <summary>Add a passkey</summary>
+      <p class="muted">Run <code>rex-web enroll</code> on the server. Enter the code that it prints (it works once, for 10 minutes).</p>
+      <input id="auth-code" placeholder="Enrolment code, such as K7QF-M2PX" autocomplete="off" spellcheck="false" aria-label="Enrolment code">
+      <input id="auth-name" placeholder="Name of this passkey, such as laptop" autocomplete="off" aria-label="Passkey name">
+      <button id="auth-add">Add the passkey and sign in</button>
+    </details>
+    <p id="auth-msg" class="auth-msg" role="alert"></p>
+  </div>
+</div>
+<dialog id="servers-dlg" class="wide">
+  <h2 tabindex="-1" autofocus>Servers</h2>
+  <ul id="servers-list" class="srvlist"></ul>
+  <h3>Rex servers on the tailnet</h3>
+  <p class="muted">rex-web looks for online devices whose name starts with rex-.</p>
+  <button id="servers-discover">Find servers</button>
+  <ul id="servers-found" class="srvlist"></ul>
+  <h3>Add by address</h3>
+  <div class="addrow"><input id="servers-name" placeholder="name, such as studio" aria-label="Server name"><input id="servers-url" placeholder="https://rex-studio.example.ts.net or unix:/run/user/1000/rex/server.sock" aria-label="Server address"><button id="servers-add">Add</button></div>
+  <form method="dialog" class="row"><button class="primary">Close</button></form>
+</dialog>
+<dialog id="server-dlg" class="wide">
+  <h2 id="server-title" tabindex="-1" autofocus>Server tools</h2>
+  <div id="server-body"></div>
+  <div id="pair-box" class="pair" hidden>
+    <div id="pair-qr" class="qr"></div>
+    <p id="pair-note" class="muted"></p>
+    <div id="pair-request"></div>
+  </div>
+  <form method="dialog" class="row"><button class="primary">Close</button></form>
+</dialog>
+<dialog id="settings">
+  <h2>Settings</h2>
+  <p class="muted">This browser keeps the settings.</p>
+  <form id="settings-form" class="settings">
+    <label>Theme <select name="theme"><option value="system">Same as the system</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+    <label>Font size <input name="fontSize" type="number" min="8" max="28" step="1"></label>
+    <label>Font <input name="fontFamily" spellcheck="false"></label>
+    <label>Cursor <select name="cursorStyle"><option value="block">Block</option><option value="bar">Bar</option><option value="underline">Underline</option></select></label>
+    <label class="check"><input name="autoTake" type="checkbox"> Take control automatically: fit the panes to this window when I open a tab or come back to the page. Other clients, such as the iPad, then get this size too.</label>
+    <label class="check"><input name="glass" type="checkbox"> Glass: a soft colour background, and see-through panes (the selected pane is almost solid)</label>
+    <label class="check"><input name="cursorBlink" type="checkbox"> The cursor blinks</label>
+    <label class="check"><input name="notifyStatus" type="checkbox"> Tell me when a program needs me or is done: a desktop notification (if permitted) and a count in the tab title</label>
+    <label class="check"><input name="bellSound" type="checkbox"> Play a sound for the bell</label>
+    <label class="check"><input name="copyOnSelect" type="checkbox"> Copy text when I select it</label>
+    <label class="check"><input name="screenReader" type="checkbox"> Screen reader mode</label>
+    <label class="check"><input name="pasteImages" type="checkbox"> Paste images as files on the machine of the pane (for Claude Code on a remote server)</label>
+    <label class="check"><input name="compactImages" type="checkbox"> Make pasted images smaller: at most 2000 pixels on the long side, as WebP (often 5 to 10 times smaller, so the upload is faster)</label>
+    <label>Key bar <select name="keybar"><option value="auto">On touch screens</option><option value="on">Always</option><option value="off">Never</option></select></label>
+  </form>
+  <div id="settings-passkeys" hidden>
+    <h3>Passkeys</h3>
+    <div id="passkeys" class="passkeys"></div>
+    <button type="button" id="passkey-add">Add a passkey on this device</button>
+  </div>
+  <div class="row"><button type="button" id="settings-reset">Reset</button><form method="dialog"><button class="primary">Close</button></form></div>
+</dialog>
+<dialog id="help">
+  <h2>Keyboard shortcuts</h2>
+  <p class="muted">The shortcuts act on the selected pane. Other keys go to the program in the terminal. Chrome keeps Ctrl+Shift+W, T, N and R for itself, so rex-web uses a leader key for those commands.</p>
+  <table class="keys">
+    <tr><td>Ctrl+Shift+C</td><td>Copy the selected text (also on select, see Settings)</td></tr>
+    <tr><td>Ctrl+Shift+V</td><td>Paste</td></tr>
+    <tr><td>Ctrl+V with an image</td><td>Upload the image to the machine of the pane. Rex types its path, which Claude Code takes as an image.</td></tr>
+    <tr><td>Ctrl+Shift+F</td><td>Search the scrollback (Enter: next, Shift+Enter: previous, Esc: close)</td></tr>
+    <tr><td>Ctrl+Shift+P</td><td>Command palette, with the actions of the Rex server</td></tr>
+    <tr><td>Ctrl+Shift+K</td><td>Go to a window on any server</td></tr>
+    <tr><td>Ctrl+Shift+Space</td><td><b>Leader.</b> Then press one of the keys below.</td></tr>
+    <tr><td>Leader D / E</td><td>Split right / split down</td></tr>
+    <tr><td>Leader Z</td><td>Zoom the pane, or restore the layout</td></tr>
+    <tr><td>Leader W</td><td>Close the pane (undo with Leader U for about a minute)</td></tr>
+    <tr><td>Leader T / N</td><td>New window / new floating pane</td></tr>
+    <tr><td>Leader R</td><td>Run a command in a new pane</td></tr>
+    <tr><td>Leader U</td><td>Undo the last close</td></tr>
+    <tr><td>Leader Arrow</td><td>Select the next pane in that direction</td></tr>
+    <tr><td>Leader [ / ]</td><td>Previous / next tab</td></tr>
+    <tr><td>Leader O</td><td>Status of all panes: blocked, working and done, on every server</td></tr>
+    <tr><td>Leader S / ?</td><td>Settings / this list</td></tr>
+    <tr><td>Drag a title bar</td><td>Drop on another pane: in the middle to swap, near an edge to move</td></tr>
+    <tr><td>Double-click a title</td><td>Rename the pane</td></tr>
+    <tr><td>Drag in the list</td><td>Drag a session or a window onto another one to put it before that one</td></tr>
+    <tr><td>Port label in a pane</td><td>Open a port that a program in the pane listens on, through Rex, in a new browser tab</td></tr>
+    <tr><td>Drop files on a pane</td><td>Upload them to the machine of the pane. Rex types their paths.</td></tr>
+    <tr><td>Download icon in a pane</td><td>Download a file from the machine of the pane</td></tr>
+  </table>
+  <p class="muted">Programs can ring the bell, show notifications (OSC 9 and 777), copy text (OSC 52) and report progress (OSC 9;4). rex-web shows them. A copy goes to your clipboard only when its pane is in the active tab.</p>
+  <form method="dialog" class="row"><button type="button" id="btn-notify">Permit notifications</button><button class="primary">Close</button></form>
+</dialog>
+<div id="status-pop" class="status-pop" hidden role="dialog" aria-label="Status of all panes">
+  <div id="status-list" class="status-list"></div>
+  <label class="status-filter"><span data-icon="search"></span><input id="status-filter" placeholder="Filter" autocomplete="off" spellcheck="false" aria-label="Filter"></label>
+</div>
+<div id="leader" class="leader" hidden>Leader: press a key (? for the list)</div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<script src="/static/vendor/xterm.js"></script>
+<script src="/static/vendor/addon-fit.js"></script>
+<script src="/static/vendor/addon-webgl.js"></script>
+<script src="/static/vendor/addon-search.js"></script>
+<script src="/static/vendor/addon-web-links.js"></script>
+<script src="/static/vendor/addon-unicode11.js"></script>
+<script src="/static/vendor/addon-image.js"></script>
+<script src="/static/vendor/qrcode.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>

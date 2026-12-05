@@ -1,0 +1,26 @@
+# Fly.io app for the rex-web hub. Change "app", "primary_region" and TS_HOSTNAME before the first deploy.
+# There is no [http_service]: the machine has no public port. It is reachable only on the tailnet.
+app = "rex-web-hub"
+primary_region = "ams"  # a region near you: fly platform regions
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  REXWEB_AUTH = "passkey"
+  REXWEB_DATA = "/data/rex-web"
+  REXWEB_SERVERS_FILE = "/data/rex-web/servers.json"
+  REXWEB_SERVERS = ""
+  TS_HOSTNAME = "rex-web-hub"  # the device name in your tailnet, and the host name of the page
+  # REXWEB_ALLOWED_LOGINS is a secret: fly secrets set REXWEB_ALLOWED_LOGINS=<your Tailscale login>
+
+[[mounts]]
+  source = "rex_data"
+  destination = "/data"
+
+[[restart]]
+  policy = "always"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"

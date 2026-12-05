@@ -1,0 +1,15 @@
+[Unit]
+Description=Rex Web (web UI for Rex sessions)
+# rex.service is the Rex server unit, if you run Rex as a user service; the line is harmless without it.
+After=network-online.target rex.service
+
+[Service]
+EnvironmentFile=%h/.config/rex-web/env
+ExecStart=%h/rex-web/.venv/bin/rex-web
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=default.target

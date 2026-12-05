@@ -1,0 +1,27 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+      - name: Lint (ruff)
+        run: uvx ruff check rexweb tools integrations/graphics/rex-graphics-live
+      - name: Syntax of the page script
+        run: node --check rexweb/static/app.js
+      - name: Vendored files match their checksums
+        working-directory: rexweb/static/vendor
+        run: sha256sum -c SHA256SUMS
+      - name: Shell scripts
+        run: bash -n deploy/install.sh deploy/fly/entrypoint.sh tools/demo/setup.sh tools/demo/mock/*.sh integrations/graphics/rex-graphics-demo
+      - name: Passkey sign-in test
+        run: uv run --with soft-webauthn --with "cryptography>=46" python tools/test_auth.py

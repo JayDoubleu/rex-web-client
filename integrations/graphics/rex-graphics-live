@@ -1,0 +1,199 @@
+#!/usr/bin/env python3
+"""Live graphics for a Rex terminal in rex-web: images drawn with numpy and Pillow, sent as
+iTerm2 inline images (OSC 1337) or as sixel. Ctrl+C stops it. Needs python3 with numpy and Pillow.
+
+  rex-graphics-live mandel   a Mandelbrot zoom (iTerm2 PNG frames)
+  rex-graphics-live plasma   an animated plasma (iTerm2 PNG frames)
+  rex-graphics-live sixel    a colour wheel that turns, encoded as sixel
+  rex-graphics-live cpu      a live chart of the CPU use of each core group (iTerm2 PNG)
+"""
+import base64
+import io
+import math
+import os
+import sys
+import time
+
+import numpy as np
+from PIL import Image, ImageDraw, ImageFont
+
+CELL_W, CELL_H = 8, 17
+FONTS = ["/usr/share/fonts/dejavu-sans-fonts/DejaVuSans.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+         "/System/Library/Fonts/Supplemental/Arial.ttf"]
+
+
+def font(size):
+    for path in FONTS:
+        if os.path.exists(path):
+            return ImageFont.truetype(path, size)
+    return ImageFont.load_default()
+
+
+_last = None
+def area():
+    global _last
+    s = os.get_terminal_size()
+    if _last is not None and _last != tuple(s):
+        sys.stdout.write("[2J")  # the pane changed size: clear the old, larger frame
+    _last = tuple(s)
+    cols, rows = max(10, s.columns - 1), max(4, s.lines - 2)
+    return cols, rows, cols * CELL_W, rows * CELL_H
+
+
+def iterm(img, cols, rows):
+    buf = io.BytesIO()
+    img.save(buf, "PNG", optimize=False, compress_level=1)
+    data = base64.b64encode(buf.getvalue()).decode()
+    return f"\x1b]1337;File=inline=1;size={len(buf.getvalue())};width={cols};height={rows};preserveAspectRatio=0:{data}\x07"
+
+
+def sixel(img):
+    """A small sixel encoder: 64 colours, run-length coded."""
+    q = img.convert("RGB").quantize(64, dither=Image.Dither.NONE)
+    pal = q.getpalette()[: 64 * 3]
+    w, h = q.size
+    px = np.array(q)
+    out = ['\x1bPq"1;1;%d;%d' % (w, h)]
+    for i in range(64):
+        r, g, b = pal[3 * i: 3 * i + 3]
+        out.append("#%d;2;%d;%d;%d" % (i, r * 100 // 255, g * 100 // 255, b * 100 // 255))
+    for y in range(0, h, 6):
+        band = px[y: y + 6]
+        if band.shape[0] < 6:
+            band = np.vstack([band, np.full((6 - band.shape[0], w), 255, dtype=band.dtype)])
+        for c in np.unique(band):
+            if c >= 64:
+                continue
+            bits = np.zeros(w, dtype=np.uint8)
+            for k in range(6):
+                bits |= ((band[k] == c).astype(np.uint8) << k)
+            chars = (bits + 63).tobytes().decode()
+            line, run, prev = [], 0, ""
+            for ch in chars + "\0":
+                if ch == prev:
+                    run += 1
+                    continue
+                if prev:
+                    line.append(f"!{run}{prev}" if run > 3 else prev * run)
+                prev, run = ch, 1
+            out.append(f"#{c}" + "".join(line) + "$")
+        out.append("-")
+    out.append("\x1b\\")
+    return "".join(out)
+
+
+def caption(text):
+    return f"\x1b[{os.get_terminal_size().lines};1H\x1b[2K\x1b[2m{text}\x1b[0m"
+
+
+def mandel():
+    cx, cy = -0.743643887037151, 0.131825904205330
+    zoom = 1.0
+    while True:
+        cols, rows, w, h = area()
+        w, h = w // 2, h // 2
+        scale = 3.0 / zoom
+        x = np.linspace(cx - scale * w / h / 2, cx + scale * w / h / 2, w)
+        y = np.linspace(cy - scale / 2, cy + scale / 2, h)
+        c = x[None, :] + 1j * y[:, None]
+        z = np.zeros_like(c)
+        n = np.zeros(c.shape, dtype=np.float32)
+        alive = np.ones(c.shape, dtype=bool)
+        for i in range(160):
+            z[alive] = z[alive] ** 2 + c[alive]
+            esc = alive & (np.abs(z) > 4)
+            n[esc] = i + 1 - np.log2(np.log2(np.abs(z[esc]) + 1e-9) + 1e-9)
+            alive &= ~esc
+        v = np.where(alive, 0, n / 160)
+        rgb = np.stack([0.5 + 0.5 * np.cos(6.28 * (v * 3 + d)) for d in (0.0, 0.33, 0.67)], -1)
+        rgb[alive] = 0.04
+        img = Image.fromarray((rgb * 255).astype(np.uint8)).resize((w * 2, h * 2), Image.Resampling.BILINEAR)
+        sys.stdout.write("\x1b[H" + iterm(img, cols, rows) + caption(f"Mandelbrot  zoom {zoom:,.0f}x   iTerm2 inline PNG, numpy"))
+        sys.stdout.flush()
+        zoom *= 1.12
+        if zoom > 2e5:
+            zoom = 1.0
+
+
+def plasma():
+    t = 0.0
+    while True:
+        cols, rows, w, h = area()
+        w, h = w // 4, h // 4
+        x = np.linspace(0, 6, w)[None, :]
+        y = np.linspace(0, 6 * h / w, h)[:, None]
+        v = (np.sin(x * 1.3 + t) + np.sin(y * 1.7 - t * 1.1) + np.sin((x + y) * 0.9 + t * 0.7)
+             + np.sin(np.sqrt((x - 3) ** 2 + (y - 2) ** 2) * 2.2 - t * 1.5))
+        rgb = np.stack([0.5 + 0.5 * np.sin(v * math.pi + d) for d in (0, 2.1, 4.2)], -1)
+        img = Image.fromarray((rgb * 255).astype(np.uint8)).resize((w * 4, h * 4), Image.Resampling.BICUBIC)
+        sys.stdout.write("\x1b[H" + iterm(img, cols, rows) + caption("Plasma   iTerm2 inline PNG, about 8 frames a second"))
+        sys.stdout.flush()
+        t += 0.18
+        time.sleep(0.12)
+
+
+def wheel():
+    a = 0.0
+    while True:
+        cols, rows, w, h = area()
+        w, h = min(w, 520), min(h, 340)
+        yy, xx = np.mgrid[0:h, 0:w]
+        dx, dy = xx - w / 2, yy - h / 2
+        r = np.sqrt(dx ** 2 + dy ** 2) / (min(w, h) / 2 - 4)
+        hue = (np.arctan2(dy, dx) / (2 * math.pi) + a) % 1.0
+        sat = np.clip(r, 0, 1)
+        hsv = np.stack([hue * 255, sat * 255, np.where(r <= 1, 255, 0)], -1).astype(np.uint8)
+        img = Image.fromarray(hsv, "HSV").convert("RGB")
+        d = ImageDraw.Draw(img)
+        d.text((10, 8), "sixel", fill=(235, 235, 240), font=font(22))
+        sys.stdout.write("\x1b[H" + sixel(img) + caption("Colour wheel   sixel, 64 colours, encoded in Python"))
+        sys.stdout.flush()
+        a += 0.03
+        time.sleep(0.25)
+
+
+def cpu():
+    def read():
+        with open("/proc/stat") as f:
+            return [list(map(int, line.split()[1:8])) for line in f if line.startswith("cpu") and line[3] != " "]
+    prev, hist = read(), []
+    small = font(13)
+    while True:
+        time.sleep(1)
+        cur = read()
+        use = []
+        for p, c in zip(prev, cur):
+            tot = sum(c) - sum(p)
+            idle = (c[3] + c[4]) - (p[3] + p[4])
+            use.append(100 * (tot - idle) / tot if tot else 0)
+        prev = cur
+        groups = np.array_split(np.array(use), 4)
+        hist.append([g.mean() for g in groups])
+        hist = hist[-90:]
+        cols, rows, w, h = area()
+        img = Image.new("RGB", (w, h), (17, 17, 19))
+        d = ImageDraw.Draw(img)
+        pad, top = 40, 30
+        for k in range(0, 101, 25):
+            yk = top + (h - top - 20) * (1 - k / 100)
+            d.line([(pad, yk), (w - 10, yk)], fill=(45, 45, 50))
+            d.text((6, yk - 7), f"{k}%", fill=(140, 140, 150), font=small)
+        colours = [(10, 132, 255), (58, 208, 101), (255, 165, 38), (255, 90, 80)]
+        for gi, col in enumerate(colours):
+            pts = [(pad + (w - pad - 10) * i / 89, top + (h - top - 20) * (1 - hv[gi] / 100)) for i, hv in enumerate(hist)]
+            if len(pts) > 1:
+                d.line(pts, fill=col, width=2)
+        d.text((pad, 6), f"CPU use of this machine, {len(use)} cores in 4 groups, now {np.mean(use):.0f}%", fill=(230, 230, 235), font=small)
+        sys.stdout.write("\x1b[H" + iterm(img, cols, rows) + caption("Live CPU chart   drawn with Pillow every second"))
+        sys.stdout.flush()
+
+
+if __name__ == "__main__":
+    names = {"mandel": "mandelbrot", "plasma": "plasma", "sixel": "sixel wheel", "cpu": "cpu chart"}
+    sys.stdout.write(f"\x1b]2;{names.get(sys.argv[1], 'graphics')}\x07\x1b[?25l\x1b[2J")
+    try:
+        {"mandel": mandel, "plasma": plasma, "sixel": wheel, "cpu": cpu}[sys.argv[1]]()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        sys.stdout.write("\x1b[?25h\n")

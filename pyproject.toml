@@ -1,0 +1,36 @@
+[project]
+name = "rex-web"
+version = "0.1.0"
+description = "An unofficial web client for Rex: sessions, panes and live terminals of several Rex servers in one browser tab"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.12"
+keywords = ["rex", "terminal", "multiplexer", "xterm.js", "tailscale", "webauthn", "passkey"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Environment :: Web Environment",
+  "Intended Audience :: Developers",
+  "Operating System :: POSIX :: Linux",
+  "Programming Language :: Python :: 3",
+  "Topic :: Terminals :: Terminal Emulators/X Terminals",
+]
+dependencies = ["aiohttp>=3.11", "websockets>=15", "webauthn>=3.0.1,<4"]
+
+[project.urls]
+Homepage = "https://github.com/JayDoubleu/rex-web-client"
+Issues = "https://github.com/JayDoubleu/rex-web-client/issues"
+
+[project.scripts]
+rex-web = "rexweb.server:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["rexweb"]
+
+[tool.ruff]
+line-length = 140
+target-version = "py312"
