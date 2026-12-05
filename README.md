@@ -123,7 +123,8 @@ Then open <http://127.0.0.1:8765>.
 
 > [!CAUTION]
 > This mode has **no login and no passkey**. Any program on the machine can use your terminals through it. Use it
-> only on a machine where only you have an account, and stop it when you are done.
+> only on a machine where only you have an account, and stop it when you are done. **Never publish a `--dev`
+> bridge** (for example with `tailscale serve`). It accepts requests without a login only from `localhost`.
 
 To see the demo from the screenshots instead, run `tools/demo/setup.sh` and open <http://127.0.0.1:8790>. It needs
 `numpy` and `Pillow` for the graphics. `tools/demo/setup.sh stop` stops it.
@@ -138,7 +139,7 @@ cd ~/rex-web
 ./deploy/install.sh                                         # venv, config file, user service
 sudo tailscale serve --bg --https=443 http://127.0.0.1:8765 # publish it on your tailnet only
 loginctl enable-linger "$USER"                              # start the service at boot
-rex-web enroll                                              # a code for the first passkey
+.venv/bin/rex-web enroll                                    # a code for the first passkey
 ```
 
 Then:
@@ -174,7 +175,8 @@ those machines.**
 The Rex apps, for example the iPad app, reach a Rex server over Tailscale, and the Rex server checks that the device
 belongs to you. rex-web uses the same path and the same check. In front of the bridge, it adds its own layers, and
 the most important one is a **passkey** for each browser session. So a device of yours that someone else uses
-(stolen, or left unlocked) still cannot open your shells without your fingerprint, face or PIN.
+(stolen, or left unlocked) cannot start a new session without your fingerprint, face or PIN. A session that is
+already open lasts 12 hours by default (`REXWEB_SESSION_HOURS`), so use the lock icon when you leave a device.
 
 ### The layers
 
@@ -284,7 +286,7 @@ Environment variables. The service reads them from `~/.config/rex-web/env`.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `REXWEB_SERVERS` | | The first server list: `name=url` pairs, comma separated. `url` is `unix:/run/user/<uid>/rex/server.sock` or `https://<rex device>.<tailnet>.ts.net`. |
+| `REXWEB_SERVERS` | the local Rex socket | The first server list: `name=url` pairs, comma separated. `url` is `unix:/run/user/<uid>/rex/server.sock` or `https://<rex device>.<tailnet>.ts.net`. |
 | `REXWEB_SERVERS_FILE` | `~/.config/rex-web/servers.json` | The server list that the page changes. |
 | `REXWEB_ALLOWED_LOGINS` | | Tailscale logins that may use rex-web, comma separated. |
 | `REXWEB_AUTH` | `passkey` | `passkey`, or `tailscale` for no passkey. |
@@ -301,6 +303,8 @@ Commands:
 rex-web serve [--dev] [--host H] [--port P]   # the default command
 rex-web enroll                                # a code for one new passkey (10 minutes, 5 tries)
 ```
+
+After `install.sh`, the command is `~/rex-web/.venv/bin/rex-web`. With uv, `uv run rex-web` also works.
 
 ## Protocol notes
 

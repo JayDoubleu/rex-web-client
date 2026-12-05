@@ -479,6 +479,15 @@ class Browser:
             await self.close_term(term)
 
 
+LOOPBACK = ("127.0.0.1", "localhost", "[::1]")
+
+
+def host_name(host: str) -> str:
+    """The name part of a Host header, or "" if the header is not a plain name or address with an optional port."""
+    m = re.fullmatch(r"(\[[0-9a-f:.]+\]|[a-z0-9.-]+)(?::[0-9]{1,5})?", host.lower())
+    return m.group(1) if m else ""
+
+
 class Hub:
     def __init__(self, servers: dict[str, str], allowed: set[str], dev: bool, slots: list[int] | None = None,
                  public_host: str = "", servers_file: Path | None = None, auth: Auth | None = None):
@@ -494,9 +503,8 @@ class Hub:
     def host_ok(self, host: str) -> bool:
         """The Host header must name this bridge: a loopback name, a tailnet name, or a configured name.
         This stops DNS rebinding: a web page whose name resolves to 127.0.0.1 cannot reach the bridge."""
-        name = host.lower()
-        name = name.split("]")[0] + "]" if name.startswith("[") else name.rsplit(":", 1)[0]
-        return name in ("127.0.0.1", "localhost", "[::1]") or name.endswith(".ts.net") or name in self.hosts
+        name = host_name(host)
+        return bool(name) and (name in LOOPBACK or name.endswith(".ts.net") or name in self.hosts)
 
     def link(self, name: str) -> ServerLink:
         if name not in self.links:
@@ -587,7 +595,9 @@ class Hub:
         login = request.headers.get("Tailscale-User-Login", "")
         if login and login in self.allowed:
             return login
-        if self.dev and not login:
+        # --dev accepts no login only from a loopback name, so a dev bridge that is published by mistake
+        # (for example with tailscale serve) does not let other tailnet devices in.
+        if self.dev and not login and host_name(request.host) in LOOPBACK:
             return "dev"
         raise web.HTTPForbidden(text="rex-web: this Tailscale login is not allowed\n")
 

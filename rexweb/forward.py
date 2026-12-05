@@ -140,6 +140,9 @@ class Forward:
                                        data=request.content if request.body_exists else None) as up:
             resp = web.StreamResponse(status=up.status, reason=up.reason)
             for k, v in up.headers.items():
+                # The application cannot set or clear the rex-web session cookie.
+                if k.lower() == "set-cookie" and v.strip().startswith("rexweb_session="):
+                    continue
                 if k.lower() not in HOP_HEADERS:
                     resp.headers.add(k, v)
             await resp.prepare(request)
