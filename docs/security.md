@@ -27,6 +27,9 @@ browser --HTTPS (WireGuard)--> tailscale serve --> rex-web bridge (127.0.0.1) --
   port forward on your router, or a public IP.** The login check in step 2 depends on Tailscale: without it, the
   header can be forged.
 - Protects against: anyone outside your tailnet.
+- Does not hide the name: the HTTPS certificate of `<device>.<tailnet>.ts.net` is in public Certificate
+  Transparency logs, so anyone can find the device name and the tailnet name. Choose names that tell nothing
+  about you or your machines.
 - Does not protect against: other devices and users in your tailnet. Steps 2 and 5 handle them.
 
 ### 2. Login check
